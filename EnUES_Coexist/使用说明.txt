@@ -1,0 +1,92 @@
+﻿======================================================
+  EnUES VPN + Windows 休眠 共存方案  使用说明
+  适用: 联想 ThinkPad T14p Gen 3 (S0 Modern Standby)
+======================================================
+
+【这套方案是干什么的】
+让苏州大学 EnUES VPN 与 Windows 休眠功能共存。
+EnUES 的 EnProtectDrv 驱动会阻止"从头创建"C:\hiberfil.sys，
+从而挡住休眠。本方案让两者错峰/共存工作：
+  用 VPN 时启用驱动打开 EnUES；关掉后自动禁用驱动恢复休眠。
+
+------------------------------------------------------
+一、日常使用
+------------------------------------------------------
+1) 打开 VPN:
+   - 双击桌面快捷方式【EnUES-with-hibernate】
+   - 自动静默启用驱动 + 打开 EnUES
+   - 在 EnUES 界面里手动点"连接"（VPN 不会自动连）
+
+2) 用完 VPN:
+   - 直接关闭 EnUES
+   - 约 30 秒后自动禁用驱动 + 恢复休眠
+
+3) 休眠坏了 / 想手动恢复:
+   - 双击桌面【恢复休眠】，或
+   - 跑下面命令(管理员):
+       powershell -ExecutionPolicy Bypass -File "F:\EnUES_Coexist\EnUES_Coexist.ps1" -Cleanup
+
+------------------------------------------------------
+二、关键文件位置
+------------------------------------------------------
+  主脚本        F:\EnUES_Coexist\EnUES_Coexist.ps1
+  安装/重装脚本  F:\EnUES_Coexist\setup.ps1
+  双击恢复工具   F:\EnUES_Coexist\RecoverHibernate.cmd
+  本说明         F:\EnUES_Coexist\使用说明.txt
+  桌面快捷方式    EnUES-with-hibernate.lnk  /  恢复休眠.lnk
+
+------------------------------------------------------
+三、三个计划任务
+------------------------------------------------------
+  EnUES_Launch            按需  | 静默启动 EnUES(双击VPN时触发)
+  EnUES_Hibernate_Default 登录  | 约1分钟后自动恢复休眠(失败自动重试)
+  EnUES_Recover           按需  | 双击恢复休眠时触发
+
+查看任务状态(普通权限即可):
+  Get-ScheduledTask -TaskName EnUES_Launch, EnUES_Hibernate_Default, EnUES_Recover | Select TaskName, State
+
+------------------------------------------------------
+四、常用命令(代码)
+------------------------------------------------------
+# 手动恢复休眠(需管理员)
+powershell -ExecutionPolicy Bypass -File "F:\EnUES_Coexist\EnUES_Coexist.ps1" -Cleanup
+
+# 验证休眠是否可用
+powercfg /a
+
+# 完全关机(重启不写休眠文件, 必须这样)
+shutdown /s /t 0
+
+# 查看开机任务上次运行结果(0=成功)
+Get-ScheduledTaskInfo -TaskName EnUES_Hibernate_Default | Format-List LastRunTime, LastTaskResult
+
+# 查看休眠文件(Test-Path查不到是正常的, 用这个)
+Get-ChildItem C:\ -Force -Filter hiber*
+
+------------------------------------------------------
+五、排查小贴士
+------------------------------------------------------
+- 开机后休眠没自动出现: 等 2~3 分钟再查 powercfg /a。
+- 用电池开机也能跑: 任务已设为电池兼容。
+- hiberfil.sys 是内核保留文件, Test-Path 恒为 False 属正常,
+  请用 Get-ChildItem C:\ -Force -Filter hiber* 查看。
+- 若休眠仍不恢复: 手动跑 -Cleanup, 再完全关机开机。
+
+------------------------------------------------------
+六、卸载方法
+------------------------------------------------------
+1) 删除桌面两个快捷方式:
+   EnUES-with-hibernate.lnk / 恢复休眠.lnk
+2) 注销三个计划任务(管理员):
+   Unregister-ScheduledTask -TaskName EnUES_Recover        -Confirm:$false
+   Unregister-ScheduledTask -TaskName EnUES_Launch        -Confirm:$false
+   Unregister-ScheduledTask -TaskName EnUES_Hibernate_Default -Confirm:$false
+3) 删除 F:\EnUES_Coexist 整个文件夹
+
+------------------------------------------------------
+七、其他说明
+------------------------------------------------------
+- 本方案与 EasyConnect(深信服)无关; EasyConnect 残留已彻底清除。
+- 开机任务带 60 秒延迟 + 自动重试, 电池/插电均可运行。
+- 若需重新安装, 以管理员运行: 
+  powershell -ExecutionPolicy Bypass -File "F:\EnUES_Coexist\setup.ps1"
